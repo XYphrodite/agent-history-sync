@@ -42,6 +42,10 @@ jobs:
           --filter 'FullyQualifiedName!~ServerSyncTests&FullyQualifiedName!~ContainerDrillTests'
       - name: Build Linux server image
         run: docker build -f Dockerfile.server -t agent-sync-server:${{ github.ref_name }} .
+      - name: Test web session reader on Linux
+        run: dotnet test tests/CodexHistorySync.Web.Tests -c Release --nologo
+      - name: Build Linux web reader image
+        run: docker build -f Dockerfile.web -t agent-sync-web:${{ github.ref_name }} .
 
   build-and-release:
     needs: server-linux

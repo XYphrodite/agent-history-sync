@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>agent-sync · Session Reader</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app" class="app">
+    <aside id="sidebar" class="sidebar" aria-label="Sessions">
+      <header class="sidebar-header">
+        <div class="brand-row">
+          <div class="brand">
+            <span class="brand-dot" id="statusDot" title="Sync status"></span>
+            <span class="brand-name">agent-sync</span>
+            <span class="brand-count" id="totalCount"></span>
+          </div>
+          <div class="header-actions">
+            <button id="syncBtn" class="icon-btn" type="button" title="Sync from server now" aria-label="Sync now">
+              <span class="icon">↻</span>
+            </button>
+            <button id="themeBtn" class="icon-btn" type="button" title="Toggle theme" aria-label="Toggle theme">
+              <span class="icon">◐</span>
+            </button>
+          </div>
+        </div>
+        <div class="status-line" id="statusLine">Connecting…</div>
+
+        <div class="search-wrap">
+          <input id="searchInput" class="search-input" type="search" placeholder="Search titles, text, session ID…" autocomplete="off" />
+          <button id="filterToggleBtn" class="icon-btn small" type="button" title="Date filters" aria-label="Toggle date filters">📅</button>
+        </div>
+
+        <div id="datePanel" class="date-panel hidden">
+          <div class="date-presets">
+            <button type="button" class="preset-btn" data-days="">All</button>
+            <button type="button" class="preset-btn" data-days="7">7d</button>
+            <button type="button" class="preset-btn" data-days="30">30d</button>
+            <button type="button" class="preset-btn" data-days="60">60d</button>
+            <button type="button" class="preset-btn" data-older="60">&gt;60d</button>
+          </div>
+          <div class="date-inputs">
+            <label>From <input id="fromDate" type="date" /></label>
+            <label>To <input id="toDate" type="date" /></label>
+          </div>
+        </div>
+
+        <div id="agentPills" class="agent-pills" role="tablist" aria-label="Filter by agent"></div>
+      </header>
+
+      <div id="sessionList" class="session-list" role="list"></div>
+      <div id="listFooter" class="list-footer hidden">
+        <button id="loadMoreBtn" class="btn secondary full" type="button">Load more</button>
+      </div>
+    </aside>
+
+    <main id="reader" class="reader" aria-label="Conversation">
+      <div id="emptyState" class="empty-state">
+        <div class="empty-card">
+          <h1>Session Reader</h1>
+          <p>Select a conversation on the left to read messages, collapsible thinking blocks, tool calls and subagents.</p>
+          <p class="muted" id="emptyMeta"></p>
+        </div>
+      </div>
+
+      <div id="sessionView" class="session-view hidden">
+        <header class="reader-header">
+          <div class="reader-top">
+            <button id="backBtn" class="icon-btn mobile-only" type="button" aria-label="Back to list">←</button>
+            <div class="reader-titles">
+              <h1 id="sessionTitle" class="reader-title"></h1>
+              <div class="reader-meta">
+                <span id="sessionAgent" class="agent-badge"></span>
+                <span id="sessionDate" class="meta-item"></span>
+                <button id="sessionIdBtn" class="meta-id" type="button" title="Copy session ID"></button>
+              </div>
+            </div>
+          </div>
+          <div class="reader-toolbar">
+            <div class="find-wrap">
+              <input id="inSessionSearch" class="find-input" type="search" placeholder="Find in chat…" autocomplete="off" />
+              <span id="findCount" class="find-count"></span>
+              <button id="findPrevBtn" class="icon-btn tiny" type="button" title="Previous match">↑</button>
+              <button id="findNextBtn" class="icon-btn tiny" type="button" title="Next match">↓</button>
+            </div>
+            <div class="toolbar-btns">
+              <button id="subagentsBtn" class="btn small secondary hidden" type="button">Subagents</button>
+              <button id="toggleToolsBtn" class="btn small secondary" type="button" title="Expand or collapse all thinking &amp; tool blocks">Expand tools</button>
+              <button id="hideToolsBtn" class="btn small secondary" type="button" title="Show or hide thinking &amp; tool blocks">Hide tools</button>
+              <button id="copyLinkBtn" class="btn small secondary" type="button" title="Copy direct URL">Link</button>
+              <a id="exportMdBtn" class="btn small secondary" download>MD</a>
+              <a id="exportJsonBtn" class="btn small secondary" download>JSON</a>
+            </div>
+          </div>
+          <div id="subagentsPanel" class="subagents-panel hidden"></div>
+          <div id="warningsBar" class="warnings-bar hidden"></div>
+        </header>
+
+        <div id="messagesContainer" class="messages"></div>
+      </div>
+    </main>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

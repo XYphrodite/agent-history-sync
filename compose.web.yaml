@@ -1,0 +1,34 @@
+services:
+  web:
+    image: agent-sync-web:local
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    restart: unless-stopped
+    ports:
+      - "${AGENT_SYNC_BIND_IP:-127.0.0.1}:58081:8080"
+    environment:
+      Web__RepositoryUrl: "http://${AGENT_SYNC_BIND_IP:-127.0.0.1}:58080/v1/repositories/personal"
+      Web__KeyFile: /run/secrets/viewer_key
+      Web__PassphraseFile: /run/secrets/viewer_passphrase
+      Web__DataDirectory: /data
+      Web__AllowedHosts: "127.0.0.1;localhost;${AGENT_SYNC_BIND_IP:-127.0.0.1}"
+      Web__PollIntervalSeconds: "60"
+    secrets:
+      - viewer_key
+    volumes:
+      - web_mirror_data:/data
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [api_ingress]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 3g
+    cpus: 2
+    pids_limit: 256
+volumes:
+  web_mirror_data:
+secrets:
+  viewer_key:
+    file: "${AGENT_SYNC_VIEWER_KEY_FILE:-./.secrets/viewer_key}"
