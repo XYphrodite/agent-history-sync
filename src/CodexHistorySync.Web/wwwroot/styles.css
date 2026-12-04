@@ -135,12 +135,10 @@ html, body { height: 100%; margin: 0; padding: 0; background: var(--bg); color: 
 
 .agent-pills {
   display: flex;
+  flex-wrap: wrap;
   gap: 5px;
-  overflow-x: auto;
   padding-bottom: 2px;
-  scrollbar-width: none;
 }
-.agent-pills::-webkit-scrollbar { display: none; }
 .pill {
   flex-shrink: 0;
   border: 1px solid var(--border);
@@ -314,6 +312,7 @@ html, body { height: 100%; margin: 0; padding: 0; background: var(--bg); color: 
 .entry {
   width: 100%;
   max-width: 860px;
+  flex-shrink: 0;
   border-radius: var(--radius);
   border: 1px solid var(--border);
   background: var(--bg-card);
@@ -400,6 +399,12 @@ html, body { height: 100%; margin: 0; padding: 0; background: var(--bg); color: 
 .md a { color: var(--accent); text-decoration: none; }
 .md a:hover { text-decoration: underline; }
 .md hr { border: none; border-top: 1px solid var(--border); margin: 12px 0; }
+.table-wrap { overflow-x: auto; margin: 10px 0; border: 1px solid var(--border); border-radius: 8px; }
+.md table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.md th, .md td { padding: 6px 10px; border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); text-align: left; }
+.md th:last-child, .md td:last-child { border-right: none; }
+.md tr:last-child td { border-bottom: none; }
+.md th { background: var(--bg-hover); font-weight: 600; }
 .code-block { position: relative; margin: 10px 0; background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .code-head { display: flex; justify-content: space-between; align-items: center; padding: 4px 10px; font-size: 11px; color: var(--text-muted); border-bottom: 1px solid var(--border); }
 .code-copy { background: transparent; border: none; color: var(--text-muted); cursor: pointer; font-size: 11px; }

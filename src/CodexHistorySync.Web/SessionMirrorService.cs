@@ -102,6 +102,7 @@ public sealed class SessionMirrorService : BackgroundService
 
     public async Task RefreshCatalogAsync(CancellationToken ct)
     {
+        MirrorTimestampRestorer.RestoreTimestamps(workspace);
         var snapshot = await workspace.Catalog.ScanAsync(ct).ConfigureAwait(false);
         var all = snapshot.ConfiguredAgents
             .SelectMany(snapshot.For)

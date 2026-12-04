@@ -475,6 +475,55 @@ function renderMarkdownInto(container, text) {
       continue;
     }
 
+    // GFM Table (header row + separator row like |---|---|)
+    if (
+      line.includes('|') &&
+      i + 1 < lines.length &&
+      /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(lines[i + 1])
+    ) {
+      const parseRow = (row) => {
+        let s = row.trim();
+        if (s.startsWith('|')) s = s.slice(1);
+        if (s.endsWith('|')) s = s.slice(0, -1);
+        return s.split('|').map((c) => c.trim());
+      };
+      const headers = parseRow(line);
+      i += 2;
+      const bodyRows = [];
+      while (i < lines.length && lines[i].trim() !== '' && lines[i].includes('|')) {
+        bodyRows.push(parseRow(lines[i]));
+        i++;
+      }
+      const wrap = document.createElement('div');
+      wrap.className = 'table-wrap';
+      const table = document.createElement('table');
+      const thead = document.createElement('thead');
+      const htr = document.createElement('tr');
+      for (const h of headers) {
+        const th = document.createElement('th');
+        appendInline(th, h);
+        htr.appendChild(th);
+      }
+      thead.appendChild(htr);
+      table.appendChild(thead);
+      if (bodyRows.length > 0) {
+        const tbody = document.createElement('tbody');
+        for (const r of bodyRows) {
+          const tr = document.createElement('tr');
+          for (let c = 0; c < Math.max(headers.length, r.length); c++) {
+            const td = document.createElement('td');
+            appendInline(td, r[c] || '');
+            tr.appendChild(td);
+          }
+          tbody.appendChild(tr);
+        }
+        table.appendChild(tbody);
+      }
+      wrap.appendChild(table);
+      container.appendChild(wrap);
+      continue;
+    }
+
     // Paragraph
     const pLines = [];
     while (
@@ -484,7 +533,8 @@ function renderMarkdownInto(container, text) {
       !/^#{1,4}\s+/.test(lines[i]) &&
       !lines[i].startsWith('>') &&
       !/^\s*[-*+]\s+/.test(lines[i]) &&
-      !/^\s*\d+\.\s+/.test(lines[i])
+      !/^\s*\d+\.\s+/.test(lines[i]) &&
+      !(lines[i].includes('|') && i + 1 < lines.length && /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(lines[i + 1]))
     ) {
       pLines.push(lines[i]);
       i++;

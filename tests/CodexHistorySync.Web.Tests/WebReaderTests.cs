@@ -160,7 +160,8 @@ public sealed class WebReaderTests
                 })
             };
             await File.WriteAllLinesAsync(claudePath, claudeLines, new UTF8Encoding(false));
-            File.SetLastWriteTimeUtc(claudePath, new DateTime(2026, 9, 1, 12, 0, 5, DateTimeKind.Utc));
+            // Deliberately leave claudePath with today's mtime to verify MirrorTimestampRestorer
+            // recovers its embedded 2026-09-01 timestamp for sorting and date filters.
             File.SetLastWriteTimeUtc(codexPath, new DateTime(2026, 10, 15, 10, 0, 5, DateTimeKind.Utc));
 
             await using var app = WebReaderApplication.Build([], builder =>
