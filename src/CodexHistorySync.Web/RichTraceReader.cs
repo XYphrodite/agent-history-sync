@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using CodexHistorySync.Core.Antigravity;
 using CodexHistorySync.Core.Conversion;
@@ -821,7 +822,11 @@ public sealed class RichTraceReader(ISessionContentReader? fallbackReader = null
         return TryPrettyJson(value.GetRawText());
     }
 
-    private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions IndentedJson = new()
+    {
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
 
     private static string TryPrettyJson(string raw)
     {

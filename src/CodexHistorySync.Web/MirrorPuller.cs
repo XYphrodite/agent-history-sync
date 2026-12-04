@@ -208,6 +208,12 @@ public sealed class MirrorPuller(
             AntigravitySessionPackage.Materialize(workspace.Antigravity, plaintext);
             AntigravitySessionPackage.WriteAnchorSnapshot(destPath);
         }
+        else if (entry.Kind == ObjectKind.GrokSession)
+        {
+            // Plaintext SHA-256 is already verified against the authenticated index above.
+            // Materialize directly to avoid Windows/Linux Path.GetFullPath cwd re-hash mismatches.
+            GrokSessionPackage.Materialize(GrokSessionPackage.Parse(plaintext), workspace.Grok);
+        }
         else
         {
             var localObj = new LocalObject(entry.Id, entry.Kind, destPath, entry.PlaintextHash, plaintext.LongLength, DateTimeOffset.UtcNow);

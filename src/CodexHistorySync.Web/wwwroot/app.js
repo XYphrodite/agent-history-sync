@@ -309,6 +309,27 @@ async function openSession(agent, sessionId, pushUrl = true) {
   }
 }
 
+function formatEntryPreview(entry) {
+  const raw = (entry.text || '').trim();
+  if (!raw) return '';
+  if (entry.kind === 'tool_call' && raw.startsWith('{')) {
+    try {
+      const obj = JSON.parse(raw);
+      if (obj && typeof obj === 'object') {
+        const primaryKeys = ['command', 'CommandLine', 'cmd', 'file_path', 'path', 'Path', 'query', 'Query', 'url', 'pattern', 'prompt', 'Prompt'];
+        for (const k of primaryKeys) {
+          if (typeof obj[k] === 'string' && obj[k].trim()) {
+            return obj[k].replace(/\s+/g, ' ').trim().slice(0, 140);
+          }
+        }
+      }
+    } catch {
+      // Fallback to raw text
+    }
+  }
+  return raw.replace(/\s+/g, ' ').slice(0, 140);
+}
+
 function renderEntries(entries) {
   els.messagesContainer.textContent = '';
   if (entries.length === 0) {
@@ -351,7 +372,7 @@ function renderEntries(entries) {
       tag.textContent = e.label || e.kind;
       const preview = document.createElement('span');
       preview.className = 'summary-preview';
-      preview.textContent = (e.text || '').replace(/\s+/g, ' ').slice(0, 120);
+      preview.textContent = formatEntryPreview(e);
       const meta = document.createElement('span');
       meta.className = 'summary-meta';
       const chars = (e.text || '').length;

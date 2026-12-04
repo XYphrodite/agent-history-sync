@@ -18,6 +18,7 @@ public static class MirrorTimestampRestorer
         ArgumentNullException.ThrowIfNull(workspace);
         RestoreClaudeTimestamps(workspace.Claude.Projects);
         RestoreContinueTimestamps(workspace.Continue.Sessions, workspace.Continue.IndexFilePath);
+        RestoreGrokTimestamps(workspace.Grok.Sessions);
     }
 
     private static void RestoreClaudeTimestamps(string projectsDir)
@@ -92,18 +93,71 @@ public static class MirrorTimestampRestorer
         }
     }
 
+    private static void RestoreGrokTimestamps(string sessionsDir)
+    {
+        if (!Directory.Exists(sessionsDir)) return;
+        foreach (var chatFile in Directory.EnumerateFiles(sessionsDir, "chat_history.jsonl", SearchOption.AllDirectories))
+        {
+            try
+            {
+                var dir = Path.GetDirectoryName(chatFile);
+                if (dir is null) continue;
+                var summaryFile = Path.Combine(dir, "summary.json");
+                var ts = TryExtractLatestJsonlTimestamp(chatFile);
+                if (ts is null && File.Exists(summaryFile))
+                    ts = TryExtractLatestJsonlTimestamp(summaryFile);
+                if (ts is null)
+                {
+                    var sid = Path.GetFileName(dir);
+                    ts = TryExtractUuidV7Timestamp(sid);
+                }
+                if (ts is { } found)
+                {
+                    var utc = found.UtcDateTime;
+                    if (Math.Abs((File.GetLastWriteTimeUtc(chatFile) - utc).TotalSeconds) > 5)
+                        File.SetLastWriteTimeUtc(chatFile, utc);
+                    if (File.Exists(summaryFile) && Math.Abs((File.GetLastWriteTimeUtc(summaryFile) - utc).TotalSeconds) > 5)
+                        File.SetLastWriteTimeUtc(summaryFile, utc);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
     internal static DateTimeOffset? TryExtractLatestJsonlTimestamp(string path)
     {
         using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         var len = fs.Length;
         if (len == 0) return null;
 
-        // First scan the tail (where the newest messages live); if none found, fall back to the head.
-        var tailTs = ScanRangeForLatestTimestamp(fs, Math.Max(0, len - TailScanBytes), (int)Math.Min(len, TailScanBytes));
-        if (tailTs is not null) return tailTs;
-        if (len > TailScanBytes)
-            return ScanRangeForLatestTimestamp(fs, 0, TailScanBytes);
+        // Walk backward in 64 KiB chunks from EOF so normal files read 1 chunk,
+        // while files ending with large non-timestamped payloads still find their real timestamp.
+        var pos = len;
+        while (pos > 0)
+        {
+            var start = Math.Max(0, pos - TailScanBytes);
+            // Overlap by 128 bytes so a timestamp straddling a chunk boundary is never split.
+            var count = (int)Math.Min(len - start, TailScanBytes + 128);
+            var ts = ScanRangeForLatestTimestamp(fs, start, count);
+            if (ts is not null) return ts;
+            pos = start;
+        }
         return null;
+    }
+
+    private static DateTimeOffset? TryExtractUuidV7Timestamp(string? id)
+    {
+        if (string.IsNullOrWhiteSpace(id) || !Guid.TryParse(id, out var guid)) return null;
+        Span<byte> bytes = stackalloc byte[16];
+        if (!guid.TryWriteBytes(bytes, bigEndian: true, out _)) return null;
+        // UUIDv7 has version nibble == 7 in byte 6 high nibble, and 48-bit Unix ms in bytes 0..5.
+        if ((bytes[6] >> 4) != 7) return null;
+        long ms = ((long)bytes[0] << 40) | ((long)bytes[1] << 32) | ((long)bytes[2] << 24) |
+                  ((long)bytes[3] << 16) | ((long)bytes[4] << 8) | bytes[5];
+        if (ms < 1_577_836_800_000L || ms > 4_102_444_800_000L) return null;
+        return DateTimeOffset.FromUnixTimeMilliseconds(ms);
     }
 
     private static DateTimeOffset? ScanRangeForLatestTimestamp(FileStream fs, long offset, int count)
