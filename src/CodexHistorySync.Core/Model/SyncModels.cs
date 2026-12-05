@@ -76,7 +76,15 @@ public enum ObjectKind
     /// Appended after MimoSession for the same reason that one was appended last, and
     /// carrying the same obligation: upgrade every machine before the first push that includes one.
     /// </summary>
-    AntigravitySession = 14
+    AntigravitySession = 14,
+
+    /// <summary>
+    /// Explicit-only encrypted snapshot of local AI harness settings, hooks, plugins, skills, and
+    /// authentication credentials (managed via <c>agent-sync harness backup|list|inspect|restore|delete</c>).
+    /// Preserved untouched by session sync and ignored by the web session reader. Appended last on
+    /// purpose: upgrade every machine before the first harness backup.
+    /// </summary>
+    HarnessSnapshot = 15
 }
 
 public readonly record struct LogicalObjectId(string Value);

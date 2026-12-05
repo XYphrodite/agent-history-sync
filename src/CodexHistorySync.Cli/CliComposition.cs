@@ -16,6 +16,7 @@ using CodexHistorySync.Core.Continue;
 using CodexHistorySync.Core.Conversion;
 using CodexHistorySync.Core.Crypto;
 using CodexHistorySync.Core.Grok;
+using CodexHistorySync.Core.Harness;
 using CodexHistorySync.Core.Hermes;
 using CodexHistorySync.Core.Kimi;
 using CodexHistorySync.Core.Mimo;
@@ -117,8 +118,12 @@ public static class CliComposition
         var worker = new AgentWorker(detector, new CliAgentSyncOperations(services), new SystemAgentClock(),
             new WindowsNotifier(), new RotatingAgentLogger(localAppData));
         var agent = new DefaultAgentCliOperations(worker, scheduler, () => Environment.ProcessPath);
+        IWindowsCredentialStore credStore = OperatingSystem.IsWindows()
+            ? new WindowsCredentialStore()
+            : NullWindowsCredentialStore.Instance;
+        var harness = new DefaultHarnessCliOperations(local, localAppData, new RepositoryCrypto(), credStore);
         return new CliApplication(services, console, agent, selfUpdate: new DefaultSelfUpdateOperations(),
-            localAppDataDirectory: localAppData);
+            localAppDataDirectory: localAppData, harnessOperations: harness);
     }
 
     private static ISessionManagerRunner CreateSessionViewerRunner()

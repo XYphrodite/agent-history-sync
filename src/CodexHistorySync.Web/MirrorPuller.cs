@@ -99,7 +99,7 @@ public sealed class MirrorPuller(
         var activeIds = new HashSet<LogicalObjectId>();
         foreach (var entry in entries)
         {
-            if (entry.Deleted) continue;
+            if (entry.Deleted || entry.Kind == ObjectKind.HarnessSnapshot) continue;
             activeIds.Add(entry.Id);
             if (!baseline.TryGetValue(entry.Id, out var prev) ||
                 prev.IsDeleted ||

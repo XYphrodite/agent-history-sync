@@ -4,6 +4,7 @@ using CodexHistorySync.Cli.Search;
 using CodexHistorySync.Cli.Mcp;
 using CodexHistorySync.Core.Annotations;
 using CodexHistorySync.Core.Codex;
+using CodexHistorySync.Core.Harness;
 using CodexHistorySync.Core.Model;
 using CodexHistorySync.Core.Sync;
 using SelfUpdateKit;
@@ -150,6 +151,7 @@ public sealed class CliApplication
     private readonly ISelfUpdateOperations? selfUpdate;
     private readonly ISessionSearchCommand? searchCommand;
     private readonly ISessionMcpCommand? mcpCommand;
+    private readonly IHarnessCliOperations? harnessOperations;
     private readonly string? localAppDataDirectory;
 
     public CliApplication(
@@ -159,7 +161,8 @@ public sealed class CliApplication
         ISessionManagerRunner? managerRunner = null,
         ISelfUpdateOperations? selfUpdate = null,
         string? localAppDataDirectory = null,
-        ISessionSearchCommand? searchCommand = null)
+        ISessionSearchCommand? searchCommand = null,
+        IHarnessCliOperations? harnessOperations = null)
     {
         this.localAppDataDirectory = localAppDataDirectory;
         this.services = services ?? throw new ArgumentNullException(nameof(services));
@@ -168,6 +171,7 @@ public sealed class CliApplication
         this.managerRunner = managerRunner;
         this.selfUpdate = selfUpdate;
         this.searchCommand = searchCommand;
+        this.harnessOperations = harnessOperations;
     }
 
     internal CliApplication(ICliConsole console, ISessionManagerRunner managerRunner)
@@ -252,6 +256,7 @@ public sealed class CliApplication
                 "agent" => await RunAgentAsync(args, cancellationToken).ConfigureAwait(false),
                 "update" => await RunUpdateAsync(args, cancellationToken).ConfigureAwait(false),
                 "titles" => await RunTitlesAsync(args, cancellationToken).ConfigureAwait(false),
+                "harness" => await RunHarnessAsync(args, cancellationToken).ConfigureAwait(false),
                 _ => Usage()
             };
         }
@@ -808,7 +813,7 @@ public sealed class CliApplication
 
     private int Usage()
     {
-        console.WriteError("Usage: agent-sync <init|join|sync|pull|push|status|doctor|conflicts|resolve|agent|update|titles|search|mcp> [options] [--manage] [--sessions] [--version]");
+        console.WriteError("Usage: agent-sync <init|join|sync|pull|push|status|doctor|conflicts|resolve|agent|update|titles|search|mcp|harness> [options] [--manage] [--sessions] [--version]");
         console.WriteError("  titles                       show what session titling is configured with");
         console.WriteError("  titles set <endpoint> [--model <name>] [--language <auto|ru|en>]");
         console.WriteError("  titles off                   turn session titling off");
@@ -818,7 +823,7 @@ public sealed class CliApplication
 
     private int Help()
     {
-        console.WriteLine("Usage: agent-sync <init|join|sync|pull|push|status|doctor|conflicts|resolve|agent|update|titles|search|mcp> [options] [--manage] [--sessions] [--version]");
+        console.WriteLine("Usage: agent-sync <init|join|sync|pull|push|status|doctor|conflicts|resolve|agent|update|titles|search|mcp|harness> [options] [--manage] [--sessions] [--version]");
         console.WriteLine("  --profile <name>             choose settings and session directories for this command");
         console.WriteLine("  --select-profile             choose a profile interactively for this command");
         console.WriteLine("  profile list|add|show|remove  manage named profiles (see profile --help)");
@@ -828,6 +833,7 @@ public sealed class CliApplication
         console.WriteLine("  titles test                  ask the endpoint to name a sample session");
         console.WriteLine("  search <query>               find sessions by title or conversation text");
         console.WriteLine("  mcp                          serve local session search and reading over MCP stdio");
+        console.WriteLine("  harness                      backup, list, inspect, restore, or delete encrypted harness configs & auth");
         console.WriteLine("doctor [--compatibility-session <jsonl> --codex-exe <path>]");
         console.WriteLine("update [--check] [--version <tag>]  install the latest published release");
         console.WriteLine("--manage    copy and delete sessions across agents");
@@ -861,6 +867,165 @@ public sealed class CliApplication
     /// Records the last failure where a person can find it. Best effort by design: a diagnostic
     /// that throws would replace the failure being diagnosed.
     /// </summary>
+    private async Task<int> RunHarnessAsync(string[] args, CancellationToken cancellationToken)
+    {
+        if (args.Length < 2 || args[1] is "--help" or "-h")
+        {
+            WriteHarnessUsage();
+            return 0;
+        }
+        if (harnessOperations is null)
+        {
+            console.WriteError("Harness operations are unavailable.");
+            return 1;
+        }
+
+        switch (args[1])
+        {
+            case "backup":
+            {
+                string? label = null;
+                HashSet<string>? only = null;
+                var includeAuth = true;
+                for (var i = 2; i < args.Length; i++)
+                {
+                    switch (args[i])
+                    {
+                        case "--name" when i + 1 < args.Length && label is null:
+                            label = args[++i];
+                            break;
+                        case "--only" when i + 1 < args.Length:
+                            only = ParseHarnessFilter(args[++i]);
+                            break;
+                        case "--no-auth":
+                            includeAuth = false;
+                            break;
+                        default:
+                            WriteHarnessUsage();
+                            return 2;
+                    }
+                }
+
+                var summary = await harnessOperations.BackupAsync(
+                    new HarnessBackupOptions(label, only, includeAuth), cancellationToken).ConfigureAwait(false);
+                console.WriteLine($"Backed up harness snapshot: {summary.SnapshotId}");
+                console.WriteLine($"  machine:     {summary.MachineName} ({summary.WindowsUser})");
+                if (!string.IsNullOrWhiteSpace(summary.WslDistro))
+                    console.WriteLine($"  wsl:         {summary.WslDistro}");
+                console.WriteLine($"  harnesses:   {(summary.Harnesses.Count == 0 ? "none" : string.Join(", ", summary.Harnesses))}");
+                console.WriteLine($"  files:       {summary.FileCount} (auth files: {summary.AuthFileCount}, win credentials: {summary.CredentialCount})");
+                console.WriteLine($"  payload:     {summary.PlaintextBytes} bytes compressed (encrypted in store)");
+                return 0;
+            }
+            case "list" when args.Length == 2:
+            {
+                var snapshots = await harnessOperations.ListAsync(cancellationToken).ConfigureAwait(false);
+                if (snapshots.Count == 0)
+                {
+                    console.WriteLine("No harness snapshots stored yet. Run: agent-sync harness backup");
+                    return 0;
+                }
+                foreach (var item in snapshots)
+                {
+                    var labelSuffix = string.IsNullOrWhiteSpace(item.Label) ? string.Empty : $" [{item.Label}]";
+                    var authTag = item.IncludeAuth ? "auth" : "no-auth";
+                    console.WriteLine(
+                        $"{item.SnapshotId}{labelSuffix}  {item.CreatedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm}  " +
+                        $"{item.MachineName}/{item.WindowsUser}  {authTag}  " +
+                        $"files={item.FileCount} creds={item.CredentialCount}  ({string.Join(",", item.Harnesses)})");
+                }
+                return 0;
+            }
+            case "inspect" when args.Length is 2 or 3:
+            {
+                var target = args.Length == 3 ? args[2] : "latest";
+                var (package, summary) = await harnessOperations.InspectAsync(target, cancellationToken).ConfigureAwait(false);
+                console.WriteLine($"Snapshot:    {summary.SnapshotId}");
+                console.WriteLine($"Created:     {summary.CreatedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss}");
+                console.WriteLine($"Source:      {package.MachineName} (win={package.WindowsUser}, wsl={package.WslDistro ?? "none"}/{package.WslUser ?? "none"})");
+                console.WriteLine($"Auth:        {(package.IncludeAuth ? "included" : "excluded")}");
+                console.WriteLine($"Files ({package.Files.Count}):");
+                foreach (var file in package.Files)
+                {
+                    var flags = (file.IsAuth ? " [auth]" : string.Empty) + (file.PathNormalized ? " [portable]" : string.Empty);
+                    console.WriteLine($"  [{file.Harness}] {file.TargetRoot}:{file.RelativePath}{flags}");
+                }
+                if (package.WindowsCredentials.Count > 0)
+                {
+                    console.WriteLine($"Windows Credentials ({package.WindowsCredentials.Count}):");
+                    foreach (var cred in package.WindowsCredentials)
+                        console.WriteLine($"  [{cred.Harness}] {cred.TargetName} (user={cred.UserName})");
+                }
+                return 0;
+            }
+            case "restore":
+            {
+                string? target = null;
+                HashSet<string>? only = null;
+                var includeAuth = true;
+                var dryRun = false;
+                for (var i = 2; i < args.Length; i++)
+                {
+                    switch (args[i])
+                    {
+                        case "--only" when i + 1 < args.Length:
+                            only = ParseHarnessFilter(args[++i]);
+                            break;
+                        case "--no-auth":
+                            includeAuth = false;
+                            break;
+                        case "--dry-run":
+                            dryRun = true;
+                            break;
+                        default:
+                            if (!args[i].StartsWith('-') && target is null) target = args[i];
+                            else { WriteHarnessUsage(); return 2; }
+                            break;
+                    }
+                }
+
+                var report = await harnessOperations.RestoreAsync(
+                    target ?? "latest",
+                    new HarnessRestoreOptions(only, includeAuth, dryRun),
+                    cancellationToken).ConfigureAwait(false);
+
+                console.WriteLine($"{(report.DryRun ? "Dry-run restore" : "Restored")} snapshot: {report.SnapshotId}");
+                console.WriteLine($"  files:       {(report.DryRun ? "would write" : "written")}={report.WrittenFiles}, unchanged={report.UnchangedFiles}, skipped={report.SkippedFiles}");
+                console.WriteLine($"  credentials: {(report.DryRun ? "would restore" : "restored")}={report.RestoredCredentials}, skipped={report.SkippedCredentials}");
+                if (!string.IsNullOrWhiteSpace(report.RollbackDirectory))
+                    console.WriteLine($"  rollback:    {report.RollbackDirectory}");
+                foreach (var item in report.Items.Where(i => i.Status != "unchanged"))
+                    console.WriteLine($"  {item.Status,-24} [{item.Harness}] {item.TargetPath}");
+                return 0;
+            }
+            case "delete" when args.Length == 3:
+            {
+                var deletedId = await harnessOperations.DeleteAsync(args[2], cancellationToken).ConfigureAwait(false);
+                console.WriteLine($"Deleted harness snapshot: {deletedId}");
+                return 0;
+            }
+            default:
+                WriteHarnessUsage();
+                return 2;
+        }
+    }
+
+    private static HashSet<string> ParseHarnessFilter(string raw) =>
+        raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(s => s.ToLowerInvariant())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    private void WriteHarnessUsage()
+    {
+        console.WriteLine("Usage:");
+        console.WriteLine("  agent-sync harness backup [--name <label>] [--only <h1,h2>] [--no-auth]");
+        console.WriteLine("  agent-sync harness list");
+        console.WriteLine("  agent-sync harness inspect [<snapshot-id|latest>]");
+        console.WriteLine("  agent-sync harness restore [<snapshot-id|latest>] [--only <h1,h2>] [--no-auth] [--dry-run]");
+        console.WriteLine("  agent-sync harness delete <snapshot-id>");
+        console.WriteLine($"Harnesses: {string.Join(", ", HarnessCollector.KnownHarnesses)}");
+    }
+
     private string? WriteFailureReport(Exception exception)
     {
         try

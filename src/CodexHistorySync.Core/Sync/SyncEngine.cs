@@ -294,6 +294,8 @@ public sealed class SyncEngine : IDisposable, IAsyncDisposable
         // Muse is currently available to the local catalog, but no Muse scanner is wired into
         // this engine. Its absence can never authorize a repository-wide tombstone.
         unscanned.Add(ObjectKind.MuseSession);
+        // Harness snapshots are managed exclusively via explicit harness backup/restore commands.
+        unscanned.Add(ObjectKind.HarnessSnapshot);
         if (_annotationsDirectory is null || _annotationScanner is null) unscanned.Add(ObjectKind.SessionAnnotations);
         return unscanned;
     }
@@ -691,7 +693,7 @@ public sealed class SyncEngine : IDisposable, IAsyncDisposable
                 .Select(ConflictIdentity).ToHashSet(StringComparer.Ordinal);
             var pending = plan.Actions.Count(action => IsApplicablePreviewChange(action.Kind, mode));
             return new SyncPreview(snapshot.Revision, scan.Objects.Count,
-                remote.Versions.Values.Count(value => !value.IsDeleted), pending, conflicts)
+                remote.Versions.Values.Count(value => !value.IsDeleted && value.Kind != ObjectKind.HarnessSnapshot), pending, conflicts)
             {
                 LocalByKind = scan.Objects.GroupBy(item => item.Kind)
                     .ToDictionary(group => group.Key, group => group.Count()),
@@ -1265,7 +1267,7 @@ public sealed class SyncEngine : IDisposable, IAsyncDisposable
         IReadOnlyDictionary<LogicalObjectId, ObjectVersion> authenticated,
         IReadOnlyDictionary<LogicalObjectId, ObjectVersion> baseline)
     {
-        var result = authenticated.ToDictionary(pair => pair.Key, pair => pair.Value);
+        var result = authenticated.Where(pair => pair.Value.Kind != ObjectKind.HarnessSnapshot).ToDictionary(pair => pair.Key, pair => pair.Value);
         foreach (var missing in baseline.Values.Where(item => !result.ContainsKey(item.Id)))
             result[missing.Id] = new ObjectVersion(missing.Id, missing.Kind, EmptyHash(), "remote:absent", true);
         return result;
