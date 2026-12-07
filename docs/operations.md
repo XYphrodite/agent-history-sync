@@ -372,6 +372,26 @@ Hermes publishes no per-session lock. A session is deferred when a `hermes` proc
 
 Copying out of Hermes keeps user and assistant text. Tool rows and reasoning stay in the native package and out of the portable copy. Copying into Hermes inserts a new `source=cli` session in the chosen home's default-profile `state.db`, with `active=1` on each message, so `hermes --resume <id>` in that home loads the same turns. Each Hermes home is its own destination: `Hermes (Windows)` and `Hermes (WSL)`, plus the distro name when two WSL homes would otherwise look the same. A session is not offered back into the home it already lives in. Titles are unique in Hermes; a colliding title is retried once with a ` (copy)` suffix.
 
+## Harness settings and authentication snapshots
+
+Regular `sync`, `pull`, and `push` deliberately never read harness settings or authentication files. To back up and restore full harness setups (configs, hooks, plugins, skills, rules, MCP configs, auth tokens, and Windows Credential Manager entries) inside the same encrypted store, use the explicit `harness` commands (compatible with `--profile` / `--select-profile`):
+
+```powershell
+agent-sync harness backup [--name <label>] [--only <h1,h2>] [--no-auth]
+agent-sync harness list
+agent-sync harness inspect [<snapshot-id|latest>]
+agent-sync harness restore [<snapshot-id|latest>] [--only <h1,h2>] [--no-auth] [--dry-run]
+agent-sync harness delete <snapshot-id>
+```
+
+Supported harness keys: `agy`, `hermes`, `claude`, `codex`, `grok`, `kimi`, `mimo`, `kilo`, `opencode`, `continue`, `agent-sound`, `terminalv`.
+
+- **What is captured:** allowlisted config files, hooks, plugins, skills, rules, scripts, MCP configs, auth files (`.env`, `auth.json`, `.credentials.json`, `credentials/`, cookies), and the generic Windows Credential Manager entry `gemini:antigravity` for `agy`. Caches, logs, SQLite databases, locks, `node_modules`, `__pycache__`, binaries, and files larger than 2 MiB are excluded (total snapshot cap: 32 MiB).
+- **Cross-machine path normalization:** UTF-8 text configs/scripts normalize machine-specific home paths (`C:\Users\<user>`, JSON-escaped `C:\\Users\\<user>`, `C:/Users/<user>`, `/mnt/c/Users/<user>`, and `/home/<wsl_user>`) to portable tokens at backup time and expand them to the target machine's paths at restore time. Binary files are preserved verbatim.
+- **Safe restore & rollback:** `restore --dry-run` previews every change without writing. On a real restore, unchanged files are skipped, every file about to be overwritten is first copied to `%LOCALAPPDATA%\CodexHistorySync\harness-rollback\<timestamp>\`, and SHA-256 + target-root containment checks run before any write.
+- **Isolation from session sync:** `SyncEngine` treats `ObjectKind.HarnessSnapshot` (`15`) as explicit-only — regular `sync`/`pull`/`push` and the Web UI never download, overwrite, or delete harness snapshots.
+- **Upgrade gate:** `ObjectKind.HarnessSnapshot` (`15`) is a new integer in the encrypted repository index. **Upgrade every machine sharing the repository to `v0.24.0+` before running the first `agent-sync harness backup`.**
+
 ## Status and diagnostics
 
 ```powershell

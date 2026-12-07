@@ -22,6 +22,8 @@ Per-command profiles / Профиль для каждой команды: `agent
 
 > **Upgrading with more than one machine (Hermes):** update **every** machine before the first `push` that carries a Hermes Agent session. `ObjectKind.HermesSession` is a new integer in the encrypted index and an older build rejects the whole index when it meets it. See [operations](docs/operations.md#upgrade-every-machine-before-the-first-hermes-push).
 
+> **Upgrading with more than one machine (Harness snapshots, v0.24.0+):** update **every** machine before the first `agent-sync harness backup`. `ObjectKind.HarnessSnapshot` (`15`) is a new integer in the encrypted index and an older build rejects the whole index when it meets it. See [operations](docs/operations.md#harness-settings-and-authentication-snapshots).
+
 ### What it syncs
 
 | Agent | Local path | What is uploaded |
@@ -126,11 +128,26 @@ agent-sync conflicts
 agent-sync resolve CONFLICT_ID --keep-local    # or --keep-remote
 agent-sync resolve CONFLICT_ID --export-both C:\Recovery\new-directory
 agent-sync search <query>
+agent-sync harness backup [--name <label>] [--only <h1,h2>] [--no-auth]
+agent-sync harness list
+agent-sync harness restore [<snapshot-id|latest>] [--only <h1,h2>] [--no-auth] [--dry-run]
 ```
 
 If an active Codex or Grok process locks a session after scanning, `push`/`sync` publishes the remaining sessions and safely retries the locked session on a later run.
 
 Manual `sync`, `push`, and `pull` print elapsed phase updates while they run. Codex/Grok and per-session reads are bounded-parallel; unchanged repositories authenticate the encrypted index and exact opaque-object set without loading every remote ciphertext body.
+
+### Harness settings & auth backup
+
+```powershell
+agent-sync harness backup [--name <label>] [--only <h1,h2>] [--no-auth]
+agent-sync harness list
+agent-sync harness inspect [<snapshot-id|latest>]
+agent-sync harness restore [<snapshot-id|latest>] [--only <h1,h2>] [--no-auth] [--dry-run]
+agent-sync harness delete <snapshot-id>
+```
+
+Explicitly saves and restores encrypted snapshots (`ObjectKind.HarnessSnapshot = 15`) of configs, hooks, plugins, skills, rules, MCP configs, auth files (`.env`, `auth.json`, `.credentials.json`, `credentials/`), and the Windows Credential Manager entry for Antigravity (`gemini:antigravity`) across **agy**, **hermes** (WSL + Windows), **claude**, **codex**, **grok**, **kimi**, **mimo**, **kilo**, **opencode**, **continue**, **agent-sound**, and **terminalv**. Home paths are normalized for cross-user restores, existing files are backed up under `%LOCALAPPDATA%\CodexHistorySync\harness-rollback\` before overwrite, and regular `sync`/`pull`/`push` never touches or deletes harness snapshots. See [operations](docs/operations.md#harness-settings-and-authentication-snapshots) and [security](docs/security.md#harness-snapshots-boundary).
 
 ### Local MCP server
 
@@ -277,11 +294,26 @@ agent-sync conflicts
 agent-sync resolve CONFLICT_ID --keep-local    # или --keep-remote
 agent-sync resolve CONFLICT_ID --export-both C:\Recovery\new-directory
 agent-sync search <query>
+agent-sync harness backup [--name <label>] [--only <h1,h2>] [--no-auth]
+agent-sync harness list
+agent-sync harness restore [<snapshot-id|latest>] [--only <h1,h2>] [--no-auth] [--dry-run]
 ```
 
 Если активный процесс Codex или Grok блокирует сессию после сканирования, `push`/`sync` публикует остальные и безопасно повторит заблокированную сессию позже.
 
 Ручные `sync`, `push` и `pull` печатают фазы с затраченным временем. Чтение Codex/Grok и тел сессий идёт ограниченным параллелизмом; для неизменённого репозитория проверяются зашифрованный индекс и набор opaque-объектов, без загрузки каждого ciphertext.
+
+### Бэкап и восстановление настроек харнессов
+
+```powershell
+agent-sync harness backup [--name <label>] [--only <h1,h2>] [--no-auth]
+agent-sync harness list
+agent-sync harness inspect [<snapshot-id|latest>]
+agent-sync harness restore [<snapshot-id|latest>] [--only <h1,h2>] [--no-auth] [--dry-run]
+agent-sync harness delete <snapshot-id>
+```
+
+Явно сохраняет и восстанавливает зашифрованный снапшот (`ObjectKind.HarnessSnapshot = 15`) конфигов, хуков, плагинов, скиллов, правил, MCP, файлов авторизации (`.env`, `auth.json`, `.credentials.json`, `credentials/`) и записи Windows Credential Manager для Antigravity (`gemini:antigravity`) по харнессам: **agy**, **hermes** (WSL + Windows), **claude**, **codex**, **grok**, **kimi**, **mimo**, **kilo**, **opencode**, **continue**, **agent-sound**, **terminalv**. Домашние пути автоматически нормализуются для переноса между разными пользователями/машинами, перед перезаписью создаётся локальный rollback в `%LOCALAPPDATA%\CodexHistorySync\harness-rollback\`, а обычный `sync`/`pull`/`push` и Web UI не трогают снапшоты харнессов. Перед первым `harness backup` обновите `agent-sync` на всех машинах до `v0.24.0+`. Подробности — в [operations](docs/operations.md#harness-settings-and-authentication-snapshots) и [security](docs/security.md#harness-snapshots-boundary).
 
 ### Локальный MCP-сервер
 

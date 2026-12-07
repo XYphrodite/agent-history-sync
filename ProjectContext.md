@@ -2,6 +2,10 @@
 
 ## Project Overview
 
+### Обновление: шифрованный бэкап настроек и авторизаций харнессов (2026-12-05, v0.24.0)
+
+Добавлен явный механизм бэкапа и восстановления конфигов, хуков, плагинов, скиллов, правил, MCP, файлов авторизации и записи Windows Credential Manager (`gemini:antigravity`) через `agent-sync harness backup|list|inspect|restore|delete` (`ObjectKind.HarnessSnapshot = 15`). Реализован в `Core/Harness/` (`HarnessModels`, `HarnessPathNormalizer`, `HarnessCollector`, `HarnessSnapshotStore`), `Windows/WindowsCredentialStore.cs` и `Cli/HarnessCliOperations.cs`. Снапшоты хранятся в общем зашифрованном сторе (GitHub и PostgreSQL-сервер без изменений сервера), нормализуют домашние пути Windows/WSL при переносе между пользователями, создают локальный rollback в `%LOCALAPPDATA%\CodexHistorySync\harness-rollback\` перед перезаписью и полностью игнорируются обычным `SyncEngine` и `MirrorPuller`.
+
 ### Обновление: графический просмотрщик (2026-09-14)
 
 `agent-sync --sessions` теперь запускает отдельное окно Avalonia (`CodexHistorySync.Desktop`, `net10.0`). Оно сохраняет список всех поддерживаемых агентов, аннотации, поиск и экспорт. В выбранном чате Codex можно раскрыть вложенное дерево субагентов, читать сообщения и записи инструментов, искать во всей ветке и экспортировать её в папку Markdown-файлов с оглавлением. Связи, чтение и экспорт реализованы отдельно в `Core/Viewing`; portable-модель, MCP и исключение субагентов из синхронизации не менялись.
@@ -117,6 +121,7 @@
 | `Conversion/` | `PortableConversation`, `ConversationDocument`, `*ConversationReader`, `*ConversationWriter` | Перенос пользовательских и ответных реплик между форматами |
 | `Annotations/` | `SessionAnnotationStore`, `SessionDigest`, `OllamaSessionTitleSuggester` | Названия, описания и запросы к модели |
 | `Crypto/`, `Providers/` | `RepositoryCrypto`, `IStorageProvider` | Аутентифицированное шифрование и контракт удалённого хранилища |
+| `Harness/` | `HarnessCollector`, `HarnessPathNormalizer`, `HarnessSnapshotStore` | Сбор, нормализация путей, шифрованная публикация и восстановление настроек/авторизаций харнессов |
 | `Update/` | `SelfUpdateService`, `ExecutableReplacer`, `ReleaseChecksum` | Проверка и замена бинарного файла с восстановлением при сбое |
 
 Историческое имя `CodexHistoryWriter` не отражает весь текущий охват: через него также проходят пакеты Grok, Claude, Continue, Kimi и отдельные маршруты аннотаций и памяти Claude.

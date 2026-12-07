@@ -78,6 +78,14 @@ Titles and descriptions are stored one file per session under `%LOCALAPPDATA%\Co
 
 They are synchronized. An annotation is `CHS1`-encrypted like every other object, so its text is no more visible in the repository than a transcript is, and it is the first synchronized object that is not session history: the import path that writes into agent homes refuses it, and the annotations directory refuses everything else. A destination is built from the annotation itself and the configured directory, never from a path an incoming object carries.
 
+## Harness snapshots boundary
+
+Regular session synchronization (`sync`, `pull`, `push`) continues to exclude all harness settings and credentials. Harness backups happen **only** on explicit `agent-sync harness backup`, and writes to local config/auth paths happen **only** on explicit `agent-sync harness restore`.
+
+- **Encryption:** Each snapshot is GZip-compressed JSON encrypted client-side with the repository key (`CHS1` AES-256-GCM, `ObjectKind.HarnessSnapshot = 15`), verified by both ciphertext and plaintext SHA-256 against the authenticated repository index. Under the self-hosted HTTP backend, the outer transport envelope additionally hides logical IDs and object kinds from the server.
+- **Credentials & rotating tokens:** By default `harness backup` includes allowlisted auth files (`.env`, `auth.json`, `.credentials.json`, `credentials/`, cookies) and the `gemini:antigravity` Windows Credential Manager entry so a machine can be restored ready to use. Pass `--no-auth` to exclude all secrets from a backup or restore. Because several providers rotate single-use OAuth refresh tokens, restoring the same auth snapshot onto two simultaneously active machines may invalidate the older refresh token on one of them; treat auth snapshots as point-in-time recovery rather than continuous two-way sync.
+- **Restore safety:** Every restored relative path is checked against path traversal and target-root escape, verified against its stored SHA-256 hash, and preceded by a rollback copy under `%LOCALAPPDATA%\CodexHistorySync\harness-rollback\` whenever an existing file changes.
+
 ## Reporting a suspected exposure
 
 Stop the agent with `agent-sync agent uninstall`, close Codex, and revoke repository access. Preserve the encrypted repository and local recovery directories without posting them publicly. Treat a lost passphrase differently from an exposed passphrase: a lost passphrase cannot be recovered; an exposed passphrase requires migration to a newly keyed private repository.
