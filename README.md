@@ -35,6 +35,8 @@ Per-command profiles / Профиль для каждой команды: `agent
 | **Kimi Code CLI** | `%USERPROFILE%\.kimi-code\sessions` | Per-session package: `state.json` plus every `agents/<id>/wire.jsonl` and plan file, plus its line in the shared `session_index.jsonl` (nothing from `logs/`, `notify/`, `tasks/`, `cron/`, `credentials/`) |
 | **Hermes Agent** | every home on the machine: `%LOCALAPPDATA%\hermes`, `%USERPROFILE%\.hermes` when that tree holds `state.db`, plus `<user>\.hermes` in each **running WSL distribution** (`\\wsl.localhost\<distro>\...`) | One session from `state.db`: the `sessions` row and its `messages`. Nothing from `config.yaml`, credentials, logs, the WAL, or the full-text index. Named profiles under `profiles/<name>/state.db` are included. The same session id in two homes counts once (the first home wins). Set `HERMES_HOME` to scan exactly one home, or `AGENT_SYNC_HERMES_WSL=0` to skip WSL; imports land in the first home |
 
+Writing or deleting Hermes sessions in WSL requires `/usr/bin/python3` with `sqlite3` in the selected distribution. The operation runs in a Linux SQLite transaction. If the helper cannot run, agent-sync does not replace the database files.
+
 Beside the sessions themselves, `agent-sync` synchronizes the **titles and descriptions you give them** in `--sessions`: one small encrypted object per named session, kept in `%LOCALAPPDATA%\CodexHistorySync\annotations` and never written into an agent home.
 
 With the Git backend, each successful publish rewrites `main` to a **single orphan commit** (snapshot store, not append-only history). The server backend atomically publishes an encrypted snapshot in PostgreSQL. Large tool outputs, compaction snapshots, and images are stripped or truncated before encrypt/upload. Local agent homes on disk are **not** modified by upload normalization.
@@ -204,6 +206,8 @@ Deleting `%LOCALAPPDATA%\CodexHistorySync` removes keys, config, conflict eviden
 | **Continue** | `%USERPROFILE%\.continue\sessions` | JSON сессии плюс её запись в общем `sessions.json` (ничего из `config.yaml`, `config.ts`, `dev_data/`, `index/`) |
 | **Kimi Code CLI** | `%USERPROFILE%\.kimi-code\sessions` | Пакет на сессию: `state.json` плюс все `agents/<id>/wire.jsonl` и файлы планов, плюс её строка в общем `session_index.jsonl` (ничего из `logs/`, `notify/`, `tasks/`, `cron/`, `credentials/`) |
 | **Hermes Agent** | все дома Hermes на машине: `%LOCALAPPDATA%\hermes`, `%USERPROFILE%\.hermes` (если там лежит `state.db`), плюс `<user>\.hermes` в каждом **запущенном дистрибутиве WSL** (`\\wsl.localhost\<distro>\...`) | Одна сессия из `state.db`: строка `sessions` и её `messages`. Ничего из `config.yaml`, ключей, логов, WAL и полнотекстового индекса. Именованные профили `profiles/<name>/state.db` тоже входят. Одинаковый id сессии в двух домах считается одной сессией (выигрывает первый дом). `HERMES_HOME` ограничивает поиск одним домом, `AGENT_SYNC_HERMES_WSL=0` отключает обход WSL; импорты кладутся в первый дом |
+
+Для записи и удаления сессий Hermes в WSL нужен `/usr/bin/python3` с модулем `sqlite3` в выбранном дистрибутиве. Операция выполняется в транзакции SQLite внутри Linux. Если запустить Python не удалось, agent-sync не подменяет файлы базы.
 
 Каждый успешный publish переписывает `main` в **один orphan-коммит** (хранилище-snapshot, не append-only история). Крупные tool-output’ы, compaction и картинки отбрасываются или обрезаются перед шифрованием. Локальные каталоги агентов **не меняются**.
 

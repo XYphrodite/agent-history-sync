@@ -40,7 +40,6 @@ public sealed class HermesConversationWriter : IConversationWriter
             var sessionId = created.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture) + "_" +
                 idGenerator().ToString("N")[..8];
             if (!HermesPaths.IsSessionId(sessionId)) continue;
-            if (HermesSessionDatabase.ReadOne(paths, HermesPaths.DefaultProfileName, sessionId) is not null) continue;
 
             var session = new List<HermesCell>
             {
@@ -70,7 +69,7 @@ public sealed class HermesConversationWriter : IConversationWriter
             var snapshot = new HermesSnapshot(HermesPaths.DefaultProfileName, sessionId, session, messages, started);
             try
             {
-                HermesSessionDatabase.Write(paths, snapshot);
+                if (!HermesSessionDatabase.TryCreate(paths, snapshot)) continue;
             }
             catch (IOException exception) when (IsUniqueTitle(exception) && attempt + 1 < MaximumIdAttempts && title is not null)
             {

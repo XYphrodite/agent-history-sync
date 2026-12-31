@@ -38,11 +38,26 @@ internal static class HermesSessionDatabase
         return read.Snapshots.FirstOrDefault(snapshot => string.Equals(snapshot.SessionId, sessionId, StringComparison.Ordinal));
     }
 
+    public static bool TryCreate(HermesPaths paths, HermesSnapshot snapshot)
+    {
+        // On WSL check the id inside the same transaction instead of copying the entire database first.
+        if (HermesWslDatabase.FromPath(paths.DatabasePath(snapshot.Profile)) is { } wsl)
+            return wsl.Write(snapshot, createOnly: true);
+        if (ReadOne(paths, snapshot.Profile, snapshot.SessionId) is not null) return false;
+        Write(paths, snapshot);
+        return true;
+    }
+
     public static void Write(HermesPaths paths, HermesSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(snapshot);
         var database = paths.DatabasePath(snapshot.Profile);
+        if (HermesWslDatabase.FromPath(database) is { } wsl)
+        {
+            wsl.Write(snapshot, createOnly: false);
+            return;
+        }
         var parent = Path.GetDirectoryName(database) ?? throw new InvalidDataException("Hermes database path has no directory.");
         Directory.CreateDirectory(parent);
         using var shadow = HermesDatabaseShadow.ForWrite(database);
@@ -90,6 +105,11 @@ internal static class HermesSessionDatabase
     public static void Delete(HermesPaths paths, string profile, string sessionId)
     {
         var database = paths.DatabasePath(profile);
+        if (HermesWslDatabase.FromPath(database) is { } wsl)
+        {
+            wsl.Delete(sessionId);
+            return;
+        }
         if (!File.Exists(database)) return;
         using var shadow = HermesDatabaseShadow.ForWrite(database);
         using (var connection = Open(shadow.Database, write: true))

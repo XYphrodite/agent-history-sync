@@ -3,12 +3,8 @@ using System.Security.Cryptography;
 namespace CodexHistorySync.Core.Hermes;
 
 /// <summary>
-/// SQLite cannot share WAL state across a network share — a live <c>state.db</c> on
-/// <c>\\wsl.localhost</c> (or any UNC path) fails with "database is locked". Reads and writes go
-/// through a local copy of the database files instead. Writes commit back only while the remote
-/// write-ahead log is unchanged since the copy; otherwise nothing is written and the caller sees
-/// an <see cref="IOException"/>. A remote home can lose a race with its own Hermes process this
-/// way, but it can never be silently overwritten.
+/// Remote databases are read through a local snapshot. WSL mutations must go through
+/// HermesWslDatabase: a matching WAL fingerprint does not mean Linux has closed its handles.
 /// </summary>
 internal sealed class HermesDatabaseShadow : IDisposable
 {
@@ -44,14 +40,14 @@ internal sealed class HermesDatabaseShadow : IDisposable
 
     private static HermesDatabaseShadow Open(string databasePath, bool write, PathKind kind)
     {
+        if (write && HermesWslDatabase.FromPath(databasePath) is not null)
+            throw new IOException("Hermes WSL databases cannot be updated through a shadow copy.");
         if (kind == PathKind.Keep) return new HermesDatabaseShadow(databasePath, databasePath, null, write, null);
 
         var directory = Directory.CreateTempSubdirectory("agent-sync-hermes-");
         try
         {
             var local = Path.Combine(directory.FullName, "state.db");
-            // The write-ahead log holds full pages newer than the database copy, so a later wal
-            // copy still reads as one consistent state; the shared-memory index is rebuilt as needed.
             CopyIfPresent(databasePath, local);
             CopyIfPresent(databasePath + "-wal", local + "-wal");
             CopyIfPresent(databasePath + "-shm", local + "-shm");
@@ -73,8 +69,6 @@ internal sealed class HermesDatabaseShadow : IDisposable
 
         var parent = Path.GetDirectoryName(remoteDatabase);
         if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
-        // The shadow copy had the captured wal frames merged in when it was written; retiring the
-        // remote wal afterwards cannot drop data that is not already inside the copied database.
         File.Copy(Database, remoteDatabase, overwrite: true);
         TryDelete(remoteDatabase + "-wal");
         TryDelete(remoteDatabase + "-shm");
